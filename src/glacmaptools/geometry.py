@@ -148,6 +148,30 @@ class GlacierOutlines(gu.Vector):
 
         return overlap_inds
 
+    def nunataks(self) -> GlacierOutlinesType:
+        """
+        Identify all "nunataks" (holes) in the glacier outlines with a single attribute, 'interior':
+
+        - 'interior=True' nunataks are fully contained within a single outline
+        - 'interior=False' nunataks are holes that touch more than one outline
+
+        :return: the GlacierOutlines object of the nunataks
+        """
+
+        interior = gpd.GeoDataFrame(
+            geometry = self.interiors.explode().dropna().apply(lambda x: Polygon(x)),
+            crs=self.crs)
+        interior['interior'] = True
+
+        exteriors = GlacierOutlines(self.exterior.geometry.apply(lambda x: Polygon(x)))
+        exterior = gpd.GeoDataFrame(
+            geometry=exteriors.union_all().explode().interiors.explode().dropna().apply(lambda x: Polygon(x)),
+            crs=self.crs)
+
+        exterior['interior'] = False
+
+        return GlacierOutlines(gpd.GeoDataFrame(pd.concat([interior, exterior], ignore_index=True)))
+
     def labeled_difference(self, other: Union[GlacierOutlinesType, str, Path],
                            filter: bool = True) -> GlacierOutlinesType:
         """
@@ -253,8 +277,9 @@ class GlacierOutlines(gu.Vector):
     def compute_area_change(self,
                             other: Union[GlacierOutlinesType, str, Path],
                             crs = None,
-                            other_id: str = 'rgi_id',
-                            sign: str = 'neg') -> GlacierOutlinesType:
+                            other_id: Union[None, str] = 'rgi_id',
+                            sign: str = 'neg',
+                            keep_missing: bool = True) -> GlacierOutlinesType:
         """
         Compute the area change between this set of outlines and another set of outlines.
 
@@ -265,8 +290,7 @@ class GlacierOutlines(gu.Vector):
         - area_change: the difference between area and other_area (i.e., the change), multiplied by {sign}
         - num_other: the number of other outlines whose representative point falls within the outline
         - other_ids: the ids for the other outlines whose representative point falls within the outline
-        - geometry: the outline of this
-
+        - geometry: the outlines of these glaciers
 
         :param other: the other outlines, or the filename for the other vector file.
         :param crs: the CRS to use for computing areas. If not set, defaults to .estimate_utm_crs(), which may not be
@@ -275,6 +299,7 @@ class GlacierOutlines(gu.Vector):
         :param sign: the sign for calculating change, either 'pos' (positive) or 'neg' (negative). Negative implies
             (other - self) - in other words, other represents outlines from a later point in time. Positive implies
             (self - other) - in other words, other represents outlines from an earlier point in time.
+        :param keep_missing: include outlines not joined to any outline in other for area change calculation
         :return: the outlines, with columns as specified above.
         """
         assert sign in ['pos', 'neg'], "sign must be one of ['pos', 'neg']"
@@ -291,9 +316,24 @@ class GlacierOutlines(gu.Vector):
                         "Results may not be ideal.")
             other['new_area'] = other.to_crs(self.estimate_utm_crs()).geometry.area / 1e6
 
-        joined = self.join_other(other, inplace=False)
+        if keep_missing:
+            joined = self.join_other(other, inplace=False, how='left')
+        else:
+            joined = self.join_other(other, inplace=False)
 
-        joined['other_inds'] = joined.ds.groupby(level=0)[other_id].transform(lambda x: ','.join(x)).drop_duplicates()
+        if other_id is not None:
+            if keep_missing:
+                joined[other_id] = joined[other_id].fillna('')
+            joined['other_inds'] = joined.ds.groupby(level=0)[other_id].transform(lambda x: ','.join(x)).drop_duplicates()
+
+        else:
+            other_inds = joined['index_right']
+            if pd.api.types.is_numeric_dtype(other_inds):
+                other_inds = other_inds.astype('Int64').fillna(-1).astype(str)
+                other_inds.replace('-1', '', inplace=True)
+
+            joined['other_inds'] = other_inds.transform(lambda x: ','.join(x))
+
         # get total RGI area for all glaciers within the LIA outline
         joined['other_area'] = joined.ds.groupby(level=0)['new_area'].sum()
 
