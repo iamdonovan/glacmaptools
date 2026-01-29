@@ -338,7 +338,11 @@ class GlacierOutlines(gu.Vector):
         joined['other_area'] = joined.ds.groupby(level=0)['new_area'].sum()
 
         # count how many other glaciers are included in each outline
-        joined['num_other'] = joined.ds.index.value_counts()
+        if keep_missing:
+            joined['num_other'] = 0
+            joined.ds.loc[~(joined[other_id] == ''), 'num_other'] = joined[~joined[other_id].isna()].ds.index.value_counts()
+        else:
+            joined['num_other'] = joined.ds.index.value_counts()
 
         # for now, defaulting to using Alaska Albers to compute area; easily changed
         if crs is not None:
