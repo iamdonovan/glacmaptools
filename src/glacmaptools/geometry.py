@@ -172,6 +172,36 @@ class GlacierOutlines(gu.Vector):
 
         return GlacierOutlines(gpd.GeoDataFrame(pd.concat([interior, exterior], ignore_index=True)))
 
+    def interior_boundaries(self, line_only: bool = False, check_multi: bool = True) -> gu.Vector:
+        """
+        Return a representation of the interior boundaries of ice complexes (i.e., ice divides).
+
+        :param line_only: return only line or multi-line boundaries, dropping point or polygon boundaries
+        :param check_multi: (TBD) check that there aren't any multigeometry boundaries
+        :return: the representation of interior boundaries
+        """
+        borders = []
+        for ind, row in self.ds.iterrows():
+            neighbors = self.ds[self.ds.intersects(row['geometry'])].copy()
+            neighbors.drop(index=ind, inplace=True)
+
+            borders.append(neighbors.intersection(row['geometry']))
+
+        borders = gpd.GeoDataFrame(geometry=pd.concat(borders, ignore_index=True)).drop_duplicates()
+        borders.reset_index(drop=True, inplace=True)
+
+        if check_multi:
+            pass
+
+        if line_only:
+            out = borders.loc[borders.geom_type.isin(['LineString', 'MultiLineString'])].copy()
+            out.reset_index(drop=True, inplace=True)
+        else:
+            out = borders
+
+        return gu.Vector(out)
+
+
     def labeled_difference(self, other: Union[GlacierOutlinesType, str, Path],
                            filter: bool = True) -> GlacierOutlinesType:
         """
