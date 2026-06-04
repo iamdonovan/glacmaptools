@@ -185,9 +185,12 @@ class GlacierOutlines(gu.Vector):
             neighbors = self.ds[self.ds.intersects(row['geometry'])].copy()
             neighbors.drop(index=ind, inplace=True)
 
-            borders.append(neighbors.intersection(row['geometry']))
+            neighbors['geometry'] = neighbors.intersection(row['geometry'])
+            neighbors['neighbors'] = [f"{ind}, {n}" for n in neighbors.index]
 
-        borders = gpd.GeoDataFrame(geometry=pd.concat(borders, ignore_index=True)).drop_duplicates()
+            borders.append(neighbors)
+
+        borders = gpd.GeoDataFrame(pd.concat(borders, ignore_index=True)).drop_duplicates(subset='geometry')
         borders.reset_index(drop=True, inplace=True)
 
         if check_multi:
