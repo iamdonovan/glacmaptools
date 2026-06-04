@@ -119,6 +119,26 @@ change.ds.plot(column='num_other', legend=True, legend_kwds={"label": "number of
 ![](examples/num_overlaps.png)
 
 
+### interior boundaries
+
+```python
+ice_divides = outlines.interior_boundaries(line_only=True)
+```
+
+This method returns a new `Vector` object representing the interior boundaries (i.e., ice divides) of glacier
+complexes, calculated as the intersection of adjoining glacier outlines. If the outlines have been properly cleaned
+and checked using `.validate()`, this should only return intersections that are ``Point``, ``LineString``, or some
+combination of these.
+
+Each interior boundary has an attribute, `neighbors`, which is the index of each adjoining outline, separated by a
+comma.
+
+To restrict this to only linear boundaries (i.e., `LineString` or `MultiLineString` boundaries, rather
+than `Point` boundaries), use ``line_only=True``.
+
+![](examples/interior_boundaries.png)
+
+
 ### rgi convenience functions
 
 In addition to computing changes between generic outlines, `GlacierOutlines` objects can also be used to compare directly
